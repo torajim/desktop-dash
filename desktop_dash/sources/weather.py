@@ -1,4 +1,4 @@
-"""Current weather and today's range from Open-Meteo (free, no API key)."""
+"""Current weather, today's range and the next hours from Open-Meteo (free, no API key)."""
 
 from __future__ import annotations
 
@@ -48,11 +48,55 @@ def build_url(cities: list[dict[str, Any]]) -> str:
         "longitude": ",".join(str(c["lon"]) for c in cities),
         "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "hourly": "temperature_2m,precipitation,precipitation_probability,weather_code,is_day",
         "timezone": "Asia/Seoul",
-        "forecast_days": "1",
+        # Two days so the next HOURS hours are always there, even late at night.
+        "forecast_days": "2",
         "wind_speed_unit": "ms",
     }
     return f"{API}?{urllib.parse.urlencode(params)}"
+
+
+HOURS = 24
+
+
+def _label(code: Any) -> tuple[str, str]:
+    if code is None:
+        return ("알 수 없음", "cloudy")
+    return WMO.get(int(code), ("알 수 없음", "cloudy"))
+
+
+def parse_hourly(hourly: Any, now: str | None, hours: int = HOURS) -> list[dict[str, Any]]:
+    """The next `hours` hours, starting with the hour that holds `now` (local time)."""
+    if not isinstance(hourly, dict):
+        return []
+    times = hourly.get("time") or []
+    cols = {k: hourly.get(k) or [] for k in ("temperature_2m", "precipitation", "precipitation_probability", "weather_code", "is_day")}
+
+    def col(name: str, i: int) -> Any:
+        values = cols[name]
+        return values[i] if i < len(values) else None
+
+    start = (now or "")[:13]  # "2026-12-12T18"
+    out = []
+    for i, t in enumerate(times):
+        if start and t[:13] < start:
+            continue
+        code = col("weather_code", i)
+        out.append(
+            {
+                "time": t,
+                "hour": int(t[11:13]) if len(t) >= 13 and t[11:13].isdigit() else None,
+                "temp": col("temperature_2m", i),
+                "precip": col("precipitation", i),
+                "chance": col("precipitation_probability", i),
+                "icon": _label(code)[1],
+                "is_day": bool(col("is_day", i) if col("is_day", i) is not None else 1),
+            }
+        )
+        if len(out) >= hours:
+            break
+    return out
 
 
 def _first(values: Any) -> Any:
@@ -69,7 +113,7 @@ def parse(payload: Any, cities: list[dict[str, Any]]) -> list[dict[str, Any]]:
         cur = item.get("current", {})
         daily = item.get("daily", {})
         code = cur.get("weather_code")
-        label, icon = WMO.get(int(code), ("알 수 없음", "cloudy")) if code is not None else ("알 수 없음", "cloudy")
+        label, icon = _label(code)
         out.append(
             {
                 "name": city["name"],
@@ -85,6 +129,7 @@ def parse(payload: Any, cities: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "low": _first(daily.get("temperature_2m_min")),
                 "rain_chance": _first(daily.get("precipitation_probability_max")),
                 "observed_at": cur.get("time"),
+                "hourly": parse_hourly(item.get("hourly"), cur.get("time")),
             }
         )
     return out

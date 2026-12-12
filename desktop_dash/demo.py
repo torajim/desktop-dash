@@ -17,6 +17,23 @@ def _walk(start: float, n: int, vol: float, seed: int) -> list[float]:
     return out
 
 
+def _hours(base: float, wet: bool, seed: int) -> list[dict[str, Any]]:
+    rnd = random.Random(seed)
+    now = time.localtime()
+    start = time.mktime((now.tm_year, now.tm_mon, now.tm_mday, now.tm_hour, 0, 0, 0, 0, -1))
+    out = []
+    for i in range(24):
+        t = time.localtime(start + i * 3600)
+        temp = base + 3.5 * math.sin((t.tm_hour - 9) / 24 * 2 * math.pi) + rnd.uniform(-0.4, 0.4)
+        rain = wet and 6 <= i <= 11
+        precip = round(rnd.uniform(0.2, 1.8), 1) if rain else 0.0
+        out.append({"time": time.strftime("%Y-%m-%dT%H:00", t), "hour": t.tm_hour, "temp": round(temp, 1),
+                    "precip": precip, "chance": rnd.randint(50, 90) if rain else rnd.randint(0, 20),
+                    "icon": "snow" if rain else ("clear" if seed == 0 else "partly"),
+                    "is_day": 7 <= t.tm_hour < 18})
+    return out
+
+
 def weather(cfg: dict[str, Any]) -> dict[str, Any]:
     samples = [
         (2.4, -1.8, 4, -5, 10, 0, "맑음", "clear"),
@@ -25,10 +42,11 @@ def weather(cfg: dict[str, Any]) -> dict[str, Any]:
     ]
     hour = time.localtime().tm_hour
     out = []
-    for city, (t, f, hi, lo, rain, code, label, icon) in zip(cfg["cities"], samples):
+    for n, (city, (t, f, hi, lo, rain, code, label, icon)) in enumerate(zip(cfg["cities"], samples)):
         out.append(
             {"name": city["name"], "temp": t, "feels": f, "humidity": 48, "wind": 2.1, "code": code,
-             "label": label, "icon": icon, "is_day": 7 <= hour < 18, "high": hi, "low": lo, "rain_chance": rain}
+             "label": label, "icon": icon, "is_day": 7 <= hour < 18, "high": hi, "low": lo, "rain_chance": rain,
+             "hourly": _hours(t, n == 2, n)}
         )
     return {"cities": out}
 
