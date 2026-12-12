@@ -297,7 +297,11 @@ const RENDER = { weather: renderWeather, stocks: renderMarkets, crypto: renderMa
 async function poll(name) {
   try {
     const res = await fetch(`/api/${name}`, { cache: "no-store" });
-    state.bodies[name] = await res.json();
+    const body = await res.json();
+    const prev = state.bodies[name];
+    // A failed fetch has no data: keep the last good numbers, marked as old.
+    state.bodies[name] = body && body.data == null && prev && prev.data != null
+      ? { ...prev, stale: true } : body;
   } catch (err) {
     // Server unreachable: keep what is on screen and mark it as old.
     const prev = state.bodies[name];
@@ -325,6 +329,11 @@ async function start() {
   if (reduceMotion) setInterval(cycleStill, 8000);
   else requestAnimationFrame(stepTicker);
   setInterval(pixelShift, 5 * 60 * 1000);
+  // Double-click anywhere toggles full screen (same as F11 in a browser tab).
+  document.addEventListener("dblclick", () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  });
   // Redraw relative times ("3분 전") and stale notes once a minute.
   setInterval(() => { renderWeather(); }, 60 * 1000);
 }

@@ -128,6 +128,7 @@ def create_server(cfg: dict[str, Any], *, demo: bool = False) -> ThreadingHTTPSe
         fetchers = demo_data.FETCHERS
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("text/css", ".css")
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
     cache = Cache(fetchers, cfg)
     handler = make_handler(cache, cfg, resource_dir() / "web")
     # Bind to localhost only: nothing outside this PC can reach the server.
