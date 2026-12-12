@@ -279,7 +279,17 @@ function cycleStill() {
   }, 600);
 }
 
+// The ticker scrolls, so its "old data" note sits in a fixed badge.
+function renderNewsNote() {
+  const body = state.bodies.news;
+  const note = $("#ticker-stale");
+  if (!note) return;
+  note.hidden = !body?.stale;
+  note.textContent = body?.stale ? (body.updated_at ? `${ago(body.updated_at)} 뉴스` : "연결 대기 중") : "";
+}
+
 function renderNews() {
+  renderNewsNote();
   const items = state.bodies.news?.data?.items || [];
   if (reduceMotion) {
     buildTicker(items);
@@ -344,7 +354,7 @@ async function start() {
     else document.documentElement.requestFullscreen?.().catch(() => {});
   });
   // Redraw relative times ("3분 전") and stale notes once a minute.
-  setInterval(() => { renderWeather(); }, 60 * 1000);
+  setInterval(() => { renderWeather(); renderNewsNote(); }, 60 * 1000);
 }
 
 start();
