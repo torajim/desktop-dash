@@ -1,0 +1,16 @@
+{
+  "name": "Desktop Dash",
+  "short_name": "Dash",
+  "description": "수원·분당·서울 날씨, 시각, 속보 티커, 삼성전자·SK하이닉스·비트코인 시세",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#141c27",
+  "theme_color": "#141c27",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
