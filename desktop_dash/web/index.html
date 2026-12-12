@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desktop Dash</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="stage">
+    <section class="clock" aria-label="현재 시각">
+      <div class="clock-time"><span id="hm">--:--</span><span id="ss" class="clock-sec">--</span></div>
+      <div id="date" class="clock-date">&nbsp;</div>
+    </section>
+
+    <section class="weather" id="weather" aria-label="날씨"></section>
+
+    <section class="markets" id="markets" aria-label="시세"></section>
+
+    <section class="ticker" aria-label="주요 뉴스">
+      <div class="ticker-track" id="ticker"><span class="ticker-empty">뉴스를 불러오는 중</span></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[project]
+name = "desktop-dash"
+version = "0.1.0"
+description = "Full-screen at-a-glance dashboard for a secondary monitor: time, weather, markets, breaking news"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+desktop-dash = "desktop_dash.launcher:main"
+
+[tool.setuptools.packages.find]
+include = ["desktop_dash*"]
+
+[tool.setuptools.package-data]
+desktop_dash = ["web/*"]

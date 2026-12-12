@@ -1,0 +1,321 @@
+/*
+  Desktop Dash
+  Read from a desk away, left on all day. Big numerals, quiet chrome.
+  The one loud element is the weather row: each city's column takes the
+  colour of its sky right now, so the weather reads before any word does.
+*/
+
+:root {
+  --ink: #141c27;
+  --ink-2: #1a2330;
+  --paper: #eef1f4;
+  --muted: #8b98a9;
+  --faint: #5b6778;
+  --rule: rgba(238, 241, 244, 0.09);
+  --up: #ff6b5e;      /* Korean market convention: rising is red */
+  --down: #5aa9ff;    /* falling is blue */
+  --flat: #c3cbd6;
+  --alert: #ffb547;   /* breaking news, stale data */
+
+  --font: "Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+
+  /* Type scale tied to screen height so 1080p, 1440p and 4K all fill the same way */
+  --t-xs: 1.55vh;
+  --t-s: 1.95vh;
+  --t-m: 2.6vh;
+  --t-l: 3.4vh;
+  --t-xl: 7.6vh;
+  --t-xxl: 9.4vh;
+  --t-clock: 21vh;
+
+  --pad: 3.2vh;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font);
+  font-feature-settings: "tnum" 1, "ss06" 1;
+  -webkit-font-smoothing: antialiased;
+  cursor: none;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 36vw 1fr;
+  grid-template-rows: 40vh 1fr 9vh;
+  grid-template-areas:
+    "clock weather"
+    "markets markets"
+    "ticker ticker";
+  transition: transform 2s ease;
+}
+
+/* ------------------------------------------------------------------ clock */
+
+.clock {
+  grid-area: clock;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 var(--pad) 0 calc(var(--pad) * 1.4);
+}
+
+.clock-time {
+  display: flex;
+  align-items: baseline;
+  line-height: 0.86;
+  font-size: var(--t-clock);
+  font-weight: 230;
+  letter-spacing: -0.045em;
+}
+
+.clock-sec {
+  font-size: 0.3em;
+  font-weight: 300;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 0.35em;
+  min-width: 1.3em;
+}
+
+.clock-date {
+  margin-top: 2.4vh;
+  font-size: var(--t-l);
+  font-weight: 450;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+}
+
+/* ---------------------------------------------------------------- weather */
+
+.weather {
+  grid-area: weather;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.city {
+  --sky-a: #2f4a6b;
+  --sky-b: #1c2b3e;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--pad) * 1.1) var(--pad) var(--pad);
+  background: linear-gradient(180deg, var(--sky-a), var(--sky-b));
+  transition: background 3s ease;
+  overflow: hidden;
+}
+
+.city + .city { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.07); }
+
+.city-name {
+  font-size: var(--t-m);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.city-main {
+  display: flex;
+  align-items: center;
+  gap: 1.6vh;
+  margin-top: auto;
+}
+
+.city-icon { width: 8.6vh; height: 8.6vh; flex: none; color: rgba(255, 255, 255, 0.92); }
+.city-icon svg { width: 100%; height: 100%; display: block; }
+
+.city-temp {
+  font-size: var(--t-xxl);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.city-temp .deg { font-weight: 200; color: rgba(255, 255, 255, 0.75); }
+
+.city-label {
+  margin-top: 1.2vh;
+  font-size: var(--t-m);
+  font-weight: 500;
+}
+
+.city-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5vh 1.8vh;
+  margin-top: 1.1vh;
+  font-size: var(--t-s);
+  color: rgba(238, 241, 244, 0.86);
+}
+.city-facts b { font-weight: 400; color: rgba(238, 241, 244, 0.6); margin-right: 0.45em; }
+
+/* Sky colours: [data-sky] = icon key, [data-time] = day / night */
+.city[data-sky="clear"][data-time="day"]     { --sky-a: #2d72bd; --sky-b: #1a3f6a; }
+.city[data-sky="clear"][data-time="night"]   { --sky-a: #1d2a5c; --sky-b: #111833; }
+.city[data-sky="partly"][data-time="day"]    { --sky-a: #3d6d9c; --sky-b: #223e5c; }
+.city[data-sky="partly"][data-time="night"]  { --sky-a: #232c52; --sky-b: #131a32; }
+.city[data-sky="cloudy"][data-time="day"],
+.city[data-sky="fog"][data-time="day"]       { --sky-a: #4d5866; --sky-b: #2b323c; }
+.city[data-sky="cloudy"][data-time="night"],
+.city[data-sky="fog"][data-time="night"]     { --sky-a: #2a303a; --sky-b: #191d24; }
+.city[data-sky="drizzle"],
+.city[data-sky="rain"]                       { --sky-a: #36495f; --sky-b: #1c2836; }
+.city[data-sky="snow"],
+.city[data-sky="sleet"]                      { --sky-a: #64768b; --sky-b: #36424f; }
+.city[data-sky="thunder"]                    { --sky-a: #332f4c; --sky-b: #17151f; }
+.city[data-sky="rain"][data-time="night"],
+.city[data-sky="drizzle"][data-time="night"] { --sky-a: #24303f; --sky-b: #141b24; }
+.city[data-sky="snow"][data-time="night"],
+.city[data-sky="sleet"][data-time="night"]   { --sky-a: #3e4a59; --sky-b: #222a33; }
+
+/* ---------------------------------------------------------------- markets */
+
+.markets {
+  grid-area: markets;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), 1fr);
+  border-top: 1px solid var(--rule);
+}
+
+.asset {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  padding: calc(var(--pad) * 1.1) calc(var(--pad) * 1.2) var(--pad);
+  min-width: 0;
+}
+.asset + .asset { border-left: 1px solid var(--rule); }
+
+.asset-head {
+  display: flex;
+  align-items: baseline;
+  gap: 1.4vh;
+  font-size: var(--t-l);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.asset-note { font-size: var(--t-s); font-weight: 450; color: var(--faint); }
+
+.asset-price {
+  margin-top: 2vh;
+  font-size: var(--t-xl);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 0.6vh;
+  transition: color 1.2s ease;
+}
+.asset-price .unit { font-size: 0.42em; font-weight: 450; color: var(--muted); margin-left: 0.18em; letter-spacing: 0; }
+.asset-price.flash-up { color: var(--up); transition: none; }
+.asset-price.flash-down { color: var(--down); transition: none; }
+
+.asset-change {
+  margin-top: 1.6vh;
+  display: flex;
+  gap: 1.6vh;
+  align-items: baseline;
+  font-size: var(--t-l);
+  font-weight: 550;
+}
+.asset-change .pct { font-weight: 450; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--flat); }
+
+.asset-chart {
+  align-self: end;
+  width: 100%;
+  height: 100%;
+  min-height: 6vh;
+  max-height: 17vh;
+  margin-top: 2vh;
+}
+.asset-chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* ----------------------------------------------------------------- ticker */
+
+.ticker {
+  grid-area: ticker;
+  position: relative;
+  overflow: hidden;
+  background: var(--ink-2);
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3vw, #000 calc(100% - 3vw), transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 3vw, #000 calc(100% - 3vw), transparent 100%);
+}
+
+.ticker-track {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  font-size: var(--t-m);
+  font-weight: 500;
+}
+
+.news {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.3vh;
+  padding: 0 3.4vw 0 0;
+}
+.news + .news::before {
+  content: "";
+  width: 0.7vh;
+  height: 0.7vh;
+  border-radius: 50%;
+  background: var(--faint);
+  margin-right: 3.4vw;
+}
+.news-src { font-size: var(--t-s); font-weight: 450; color: var(--faint); }
+.news-flag {
+  font-size: var(--t-s);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--alert);
+  padding: 0.35vh 1vh 0.45vh;
+  border-radius: 0.5vh;
+}
+.news.urgent .news-title { color: #fff; font-weight: 650; }
+
+.ticker-empty { padding-left: var(--pad); color: var(--faint); }
+
+/* Reduced motion: one headline at a time, cross-fading */
+.ticker.still .ticker-track { padding-left: calc(var(--pad) * 1.4); transition: opacity 0.6s ease; }
+.ticker.still .news::before { display: none; }
+
+/* ------------------------------------------------------------ data states */
+
+.stale-note {
+  position: absolute;
+  font-size: var(--t-xs);
+  color: var(--alert);
+  font-weight: 500;
+}
+.city .stale-note { right: var(--pad); top: calc(var(--pad) * 1.15); }
+.asset .stale-note { right: calc(var(--pad) * 1.2); bottom: calc(var(--pad) * 0.6); }
+
+.placeholder { color: var(--faint); font-size: var(--t-m); }
+
+/* Portrait monitors: stack everything */
+@media (max-aspect-ratio: 1/1) {
+  :root { --t-clock: 14vh; --t-xl: 5.4vh; --t-xxl: 6.4vh; }
+  #stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: 22vh 24vh 1fr 7vh;
+    grid-template-areas: "clock" "weather" "markets" "ticker";
+  }
+  .markets { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+  .asset + .asset { border-left: 0; border-top: 1px solid var(--rule); }
+  .asset-chart { max-height: 8vh; }
+}

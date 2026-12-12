@@ -1,0 +1,20 @@
+{
+  "monitor": "secondary",
+  "browser": "auto",
+  "port": 8765,
+  "refresh": {
+    "weather": 600,
+    "stocks": 30,
+    "crypto": 10,
+    "news": 180
+  },
+  "ticker_speed": 90,
+  "pixel_shift": true,
+  "stocks": [
+    { "name": "삼성전자", "code": "005930" },
+    { "name": "SK하이닉스", "code": "000660" }
+  ],
+  "crypto": [
+    { "name": "비트코인", "market": "KRW-BTC" }
+  ]
+}
