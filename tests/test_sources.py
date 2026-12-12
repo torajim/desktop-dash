@@ -32,6 +32,23 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(out[0]["high"], 4.0)
         self.assertEqual(out[0]["rain_chance"], 10)
 
+    def test_hourly_starts_at_this_hour(self):
+        out = weather.parse(load("openmeteo_multi.json"), config.DEFAULTS["cities"])
+        hours = out[0]["hourly"]
+        self.assertEqual(len(hours), weather.HOURS)
+        self.assertEqual(hours[0]["time"], "2026-12-12T12:00")  # current time is 12:45
+        self.assertEqual(hours[0]["hour"], 12)
+        rain = [h for h in hours if h["precip"]]
+        self.assertEqual([h["hour"] for h in rain], [20, 21])
+        self.assertEqual(rain[1]["chance"], 80)
+        self.assertEqual(rain[1]["icon"], "rain")
+        self.assertEqual(out[1]["hourly"], [])  # no hourly block -> empty list
+
+    def test_hourly_late_night_runs_into_tomorrow(self):
+        hourly = load("openmeteo_multi.json")[0]["hourly"]
+        hours = weather.parse_hourly(hourly, "2026-12-12T23:10", hours=5)
+        self.assertEqual([h["time"][8:13] for h in hours], ["12T23", "13T00", "13T01", "13T02", "13T03"])
+
     def test_single_location_object(self):
         one = load("openmeteo_multi.json")[0]
         out = weather.parse(one, config.DEFAULTS["cities"][:1])
@@ -41,6 +58,8 @@ class WeatherTest(unittest.TestCase):
         url = weather.build_url(config.DEFAULTS["cities"])
         self.assertIn("latitude=37.2636%2C37.3827%2C37.5665", url)
         self.assertIn("timezone=Asia%2FSeoul", url)
+        self.assertIn("precipitation_probability", url)
+        self.assertIn("forecast_days=2", url)
 
 
 class StocksTest(unittest.TestCase):

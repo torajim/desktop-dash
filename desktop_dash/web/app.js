@@ -5,6 +5,8 @@
 const $ = (sel) => document.querySelector(sel);
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let chartSeq = 0;
+
 const state = {
   cfg: { refresh: { weather: 600, stocks: 30, crypto: 10, news: 180 }, ticker_speed: 90, pixel_shift: true },
   bodies: {},
@@ -105,42 +107,213 @@ function icon(key, isDay) {
 }
 
 const tempText = (t) => (t == null ? "–" : `${Math.round(t)}`);
+const mmText = (v) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, ""));
+
+// One city at a time; swipe, drag, arrow keys or the dots move between them.
+const wx = { index: 0, count: 0, drag: null, dirty: false };
+try { wx.index = Math.max(0, parseInt(localStorage.getItem("dd.city") || "0", 10) || 0); } catch (err) { /* private mode */ }
+
+function hourLabel(h, i) {
+  if (i === 0) return "지금";
+  return h.hour == null ? "" : `${h.hour}시`;
+}
+
+function hourlyHTML(hours) {
+  if (!hours || !hours.length) return `<div class="wx-hours"><div class="placeholder">시간별 예보를 불러오는 중</div></div>`;
+  const n = hours.length;
+  const temps = hours.map((h) => h.temp).filter((v) => v != null);
+  if (!temps.length) return `<div class="wx-hours"><div class="placeholder">시간별 예보 없음</div></div>`;
+  let lo = Math.min(...temps), hi = Math.max(...temps);
+  if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+  const W = 1000, H = 100;
+  const xp = (i) => ((i + 0.5) / n) * 100;              // percent across
+  const yp = (v) => 24 + (1 - (v - lo) / (hi - lo)) * 64; // percent down, room for labels above
+  const pts = [];
+  hours.forEach((h, i) => { if (h.temp != null) pts.push([(xp(i) / 100) * W, (yp(h.temp) / 100) * H]); });
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = `M${pts[0][0].toFixed(1)},${H} L${line.replace(/ /g, " L")} L${pts[pts.length - 1][0].toFixed(1)},${H} Z`;
+  const id = `wg${++chartSeq}`;
+
+  // Label every third hour, plus the warmest and coldest hour.
+  const tMax = Math.max(...temps), tMin = Math.min(...temps);
+  const iMax = hours.findIndex((h) => h.temp === tMax), iMin = hours.findIndex((h) => h.temp === tMin);
+  const labelled = new Set(hours.map((_, i) => i).filter((i) => i % 3 === 0));
+  [iMax, iMin].forEach((i) => { if (![...labelled].some((j) => Math.abs(j - i) < 2)) labelled.add(i); });
+  const tempLabels = [...labelled]
+    .filter((i) => hours[i].temp != null)
+    .map((i) => `<span class="wx-t${i === iMax ? " hi" : i === iMin ? " lo" : ""}" style="left:${xp(i).toFixed(2)}%;top:${yp(hours[i].temp).toFixed(2)}%">${tempText(hours[i].temp)}°</span>`)
+    .join("");
+  const dots = [...labelled]
+    .filter((i) => hours[i].temp != null)
+    .map((i) => `<span class="wx-dot" style="left:${xp(i).toFixed(2)}%;top:${yp(hours[i].temp).toFixed(2)}%"></span>`)
+    .join("");
+
+  const precip = hours.map((h) => (h.precip > 0 ? h.precip : 0));
+  const pMax = Math.max(2, ...precip); // 2 mm/h fills about the whole bar
+  const anyRain = precip.some((v) => v > 0);
+  const bars = hours
+    .map((h, i) => {
+      const v = precip[i];
+      const snow = h.icon === "snow" || h.icon === "sleet";
+      const height = v > 0 ? Math.max(6, (Math.min(v, pMax) / pMax) * 100) : 0;
+      const chance = h.chance != null && h.chance >= 30 && i % 3 === 0 ? `<span class="wx-chance">${Math.round(h.chance)}%</span>` : "";
+      return `<div class="wx-bar${snow ? " snow" : ""}">${v > 0 ? `<span class="wx-mm">${mmText(v)}</span>` : ""}<i style="height:${height.toFixed(1)}%"></i>${chance}</div>`;
+    })
+    .join("");
+
+  const axis = hours
+    .map((h, i) => {
+      const midnight = h.hour === 0 && i > 0;
+      const text = i % 3 === 0 ? hourLabel(h, i) : "";
+      return `<div class="wx-tick${midnight ? " midnight" : ""}">${midnight ? `<span class="wx-day">내일</span>` : ""}${text ? `<span>${esc(text)}</span>` : ""}</div>`;
+    })
+    .join("");
+
+  return `
+    <div class="wx-hours" style="--n:${n}">
+      <div class="wx-temps">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient></defs>
+          <path d="${area}" fill="url(#${id})"/>
+          <polyline points="${line}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </svg>
+        ${dots}${tempLabels}
+      </div>
+      <div class="wx-rain${anyRain ? "" : " dry"}">${bars}${anyRain ? "" : `<span class="wx-dry">24시간 동안 비·눈 소식 없음</span>`}</div>
+      <div class="wx-axis">${axis}</div>
+    </div>`;
+}
+
+function cityHTML(c, body) {
+  const facts = [
+    c.feels != null ? `<span><b>체감</b>${tempText(c.feels)}°</span>` : "",
+    c.high != null ? `<span><b>최고</b>${tempText(c.high)}° <b>최저</b>${tempText(c.low)}°</span>` : "",
+    c.rain_chance != null ? `<span><b>강수확률</b>${Math.round(c.rain_chance)}%</span>` : "",
+  ].join("");
+  return `
+    <div class="city" data-sky="${esc(c.icon)}" data-time="${c.is_day ? "day" : "night"}">
+      <div class="wx-now">
+        <div class="city-name">${esc(c.name)}${staleNote(body)}</div>
+        <div class="city-main">
+          <div class="city-icon">${icon(c.icon, c.is_day)}</div>
+          <div class="city-temp">${tempText(c.temp)}<span class="deg">°</span></div>
+        </div>
+        <div class="city-label">${esc(c.label)}</div>
+        <div class="city-facts">${facts}</div>
+      </div>
+      ${hourlyHTML(c.hourly)}
+    </div>`;
+}
+
+function placeTrack(animate) {
+  const track = $("#wx-track");
+  if (!track) return;
+  const dx = wx.drag ? wx.drag.dx : 0;
+  track.style.transition = animate ? "" : "none";
+  track.style.transform = `translate3d(calc(${-wx.index * 100}% + ${dx}px),0,0)`;
+  document.querySelectorAll(".wx-dots button").forEach((b, i) => b.setAttribute("aria-current", i === wx.index ? "true" : "false"));
+}
+
+function goCity(i) {
+  if (!wx.count) return;
+  wx.index = ((i % wx.count) + wx.count) % wx.count;
+  try { localStorage.setItem("dd.city", String(wx.index)); } catch (err) { /* ignore */ }
+  placeTrack(true);
+}
 
 function renderWeather() {
+  if (wx.drag) { wx.dirty = true; return; } // redraw after the swipe ends
   const body = state.bodies.weather;
   const root = $("#weather");
   const cities = body?.data?.cities;
-  if (!cities) {
-    root.innerHTML = (state.cfg.cities || ["수원", "분당", "서울"])
-      .map((n) => `<div class="city"><div class="city-name">${esc(n)}</div><div class="city-main placeholder">날씨를 불러오는 중</div>${staleNote(body)}</div>`)
-      .join("");
-    return;
-  }
-  root.innerHTML = cities
-    .map((c) => {
-      const facts = [
-        c.feels != null ? `<span><b>체감</b>${tempText(c.feels)}°</span>` : "",
-        c.high != null ? `<span><b>최고</b>${tempText(c.high)}° <b>최저</b>${tempText(c.low)}°</span>` : "",
-        c.rain_chance != null ? `<span><b>강수</b>${Math.round(c.rain_chance)}%</span>` : "",
-      ].join("");
-      return `
-        <div class="city" data-sky="${esc(c.icon)}" data-time="${c.is_day ? "day" : "night"}">
-          <div class="city-name">${esc(c.name)}</div>
-          <div class="city-main">
-            <div class="city-icon">${icon(c.icon, c.is_day)}</div>
-            <div class="city-temp">${tempText(c.temp)}<span class="deg">°</span></div>
-          </div>
-          <div class="city-label">${esc(c.label)}</div>
-          <div class="city-facts">${facts}</div>
-          ${staleNote(body)}
-        </div>`;
-    })
-    .join("");
+  const slides = cities
+    ? cities.map((c) => cityHTML(c, body))
+    : (state.cfg.cities || ["수원", "분당", "서울"]).map(
+        (n) => `<div class="city"><div class="wx-now"><div class="city-name">${esc(n)}${staleNote(body)}</div><div class="city-main placeholder">날씨를 불러오는 중</div></div></div>`
+      );
+  const names = cities ? cities.map((c) => c.name) : state.cfg.cities || ["수원", "분당", "서울"];
+  wx.count = slides.length;
+  if (wx.index >= wx.count) wx.index = 0;
+  root.innerHTML = `
+    <div class="wx-track" id="wx-track">${slides.join("")}</div>
+    <div class="wx-dots" role="tablist" aria-label="도시 선택">${names
+      .map((n, i) => `<button type="button" data-city="${i}" aria-label="${esc(n)}">${esc(n)}</button>`)
+      .join("")}</div>
+    <button type="button" class="wx-arrow prev" aria-label="이전 도시">‹</button>
+    <button type="button" class="wx-arrow next" aria-label="다음 도시">›</button>`;
+  placeTrack(false);
+}
+
+function setupSwipe() {
+  const root = $("#weather");
+  root.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.city != null) goCity(Number(btn.dataset.city));
+    else if (btn.classList.contains("prev")) goCity(wx.index - 1);
+    else if (btn.classList.contains("next")) goCity(wx.index + 1);
+  });
+  root.addEventListener("dblclick", (e) => e.stopPropagation()); // fast clicks here mean "next", not full screen
+  root.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    wx.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dx: 0, moved: false };
+  });
+  root.addEventListener("pointermove", (e) => {
+    const d = wx.drag;
+    if (!d || d.id !== e.pointerId) return;
+    d.dx = e.clientX - d.x0;
+    if (!d.moved && Math.abs(d.dx) > 8 && Math.abs(d.dx) > Math.abs(e.clientY - d.y0)) {
+      d.moved = true;
+      root.setPointerCapture?.(e.pointerId);
+      root.classList.add("dragging");
+    }
+    if (d.moved) placeTrack(false);
+  });
+  const end = (e) => {
+    const d = wx.drag;
+    if (!d || d.id !== e.pointerId) return;
+    wx.drag = null;
+    root.classList.remove("dragging");
+    if (d.moved) {
+      const fast = Math.abs(d.dx) > 40 && Math.abs(d.dx) / Math.max(1, e.timeStamp - d.t0) > 0.5;
+      const far = Math.abs(d.dx) > root.clientWidth * 0.18;
+      if (fast || far) goCity(wx.index + (d.dx < 0 ? 1 : -1));
+      else placeTrack(true);
+    }
+    if (wx.dirty) { wx.dirty = false; renderWeather(); }
+  };
+  root.addEventListener("pointerup", end);
+  root.addEventListener("pointercancel", end);
+  let wheelAt = 0;
+  root.addEventListener("wheel", (e) => {
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(delta) < 12 || e.timeStamp - wheelAt < 450) return;
+    wheelAt = e.timeStamp;
+    e.preventDefault();
+    goCity(wx.index + (delta > 0 ? 1 : -1));
+  }, { passive: false });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") goCity(wx.index + 1);
+    else if (e.key === "ArrowLeft") goCity(wx.index - 1);
+  });
+}
+
+// The pointer hides after a few still seconds so it never sits on the screen,
+// but stays visible over the weather, which you can swipe.
+function setupCursor() {
+  let timer = 0;
+  const wake = () => {
+    document.body.classList.remove("idle");
+    clearTimeout(timer);
+    timer = setTimeout(() => document.body.classList.add("idle"), 3000);
+  };
+  ["mousemove", "pointerdown", "wheel"].forEach((ev) => document.addEventListener(ev, wake, { passive: true }));
+  wake();
 }
 
 /* ---------------------------------------------------------------- markets */
-
-let chartSeq = 0;
 
 function sparkline(series, prev, cls) {
   if (!series || series.length < 2) return "";
@@ -342,6 +515,8 @@ async function start() {
     state.cfg = { ...state.cfg, ...(await res.json()) };
   } catch (err) { /* defaults are fine */ }
   tickClock();
+  setupSwipe();
+  setupCursor();
   renderWeather();
   renderMarkets();
   ["weather", "stocks", "crypto", "news"].forEach(poll);
