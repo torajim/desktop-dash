@@ -191,8 +191,20 @@ def _ensure_streams() -> None:
     sys.stderr = sys.stderr or out
 
 
+def _utf8_console() -> None:
+    """Windows consoles default to a legacy code page that can't print Korean."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     _ensure_streams()
+    _utf8_console()
     args = parse_args(argv)
     setup_logging(args.verbose)
     cfg = load_config(args.config)

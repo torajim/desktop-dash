@@ -30,8 +30,9 @@ def run_checks(cfg: dict[str, Any]) -> int:
     failed = 0
     for name, fetch in FETCHERS.items():
         try:
-            print(f"[OK]   {name:8} {_summary(name, fetch(cfg))}")
+            line = f"[OK]   {name:8} {_summary(name, fetch(cfg))}"
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            print(f"[FAIL] {name:8} {exc}")
+            line = f"[FAIL] {name:8} {exc}"
+        print(line, flush=True)
     return 1 if failed else 0
