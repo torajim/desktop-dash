@@ -294,6 +294,15 @@ function renderNews() {
 
 const RENDER = { weather: renderWeather, stocks: renderMarkets, crypto: renderMarkets, news: renderNews };
 
+// A cache may hand back an answer that was fresh when it was made. Judge age
+// from updated_at so old numbers never look current.
+function markOld(name, body) {
+  if (!body || body.stale || !body.updated_at) return body;
+  const refresh = state.cfg.refresh[name] || 60;
+  const age = Date.now() / 1000 - body.updated_at;
+  return age > Math.max(refresh * 2, refresh + 60) ? { ...body, stale: true } : body;
+}
+
 async function poll(name) {
   try {
     const res = await fetch(`/api/${name}`, { cache: "no-store" });
@@ -301,7 +310,7 @@ async function poll(name) {
     const prev = state.bodies[name];
     // A failed fetch has no data: keep the last good numbers, marked as old.
     state.bodies[name] = body && body.data == null && prev && prev.data != null
-      ? { ...prev, stale: true } : body;
+      ? { ...prev, stale: true } : markOld(name, body);
   } catch (err) {
     // Server unreachable: keep what is on screen and mark it as old.
     const prev = state.bodies[name];

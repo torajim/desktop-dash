@@ -9,6 +9,7 @@ and neither is an official public API, so both are parsed defensively.
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .http import fetch_json
@@ -82,40 +83,59 @@ def parse_yahoo(payload: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _try(fn, *args):
+    try:
+        return fn(*args), None
+    except Exception as exc:  # noqa: BLE001 - reported by the caller
+        return None, exc
+
+
 def fetch_one(stock: dict[str, Any]) -> dict[str, Any]:
     code = stock["code"]
     item: dict[str, Any] = {"name": stock["name"], "code": code, "series": []}
-    naver_err = yahoo_err = None
-    try:
-        item.update(parse_naver(fetch_json(NAVER.format(code=code))))
-    except Exception as exc:  # noqa: BLE001 - any failure falls back to Yahoo
-        naver_err = exc
-        log.warning("Naver quote for %s failed: %s", code, exc)
-    try:
-        yahoo = parse_yahoo(fetch_json(YAHOO.format(code=code)))
-        item["series"] = yahoo["series"]
-        if naver_err is not None and "price" in yahoo:
-            item.update({k: v for k, v in yahoo.items() if k != "series"})
-            item["source"] = "yahoo"
-            item.setdefault("market_open", None)
-        elif item.get("prev_close") is None:
-            item["prev_close"] = yahoo.get("prev_close")
-    except Exception as exc:  # noqa: BLE001
-        yahoo_err = exc
-        log.warning("Yahoo chart for %s failed: %s", code, exc)
+    # Ask Naver and Yahoo at the same time so a slow one doesn't add up.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        naver_f = pool.submit(_try, fetch_json, NAVER.format(code=code))
+        yahoo_f = pool.submit(_try, fetch_json, YAHOO.format(code=code))
+        naver_raw, naver_err = naver_f.result()
+        yahoo_raw, yahoo_err = yahoo_f.result()
+    if naver_err is None:
+        try:
+            item.update(parse_naver(naver_raw))
+        except Exception as exc:  # noqa: BLE001 - any failure falls back to Yahoo
+            naver_err = exc
+    if naver_err is not None:
+        log.warning("Naver quote for %s failed: %s", code, naver_err)
+    if yahoo_err is None:
+        try:
+            yahoo = parse_yahoo(yahoo_raw)
+            item["series"] = yahoo["series"]
+            if naver_err is not None and "price" in yahoo:
+                item.update({k: v for k, v in yahoo.items() if k != "series"})
+                item["source"] = "yahoo"
+                item.setdefault("market_open", None)
+            elif item.get("prev_close") is None:
+                item["prev_close"] = yahoo.get("prev_close")
+        except Exception as exc:  # noqa: BLE001
+            yahoo_err = exc
+    if yahoo_err is not None:
+        log.warning("Yahoo chart for %s failed: %s", code, yahoo_err)
     if "price" not in item:
         raise RuntimeError(f"{stock['name']}: no quote ({naver_err}; {yahoo_err})")
     return item
 
 
 def fetch(cfg: dict[str, Any]) -> dict[str, Any]:
+    stocks = cfg["stocks"]
+    with ThreadPoolExecutor(max_workers=max(1, len(stocks))) as pool:
+        results = list(pool.map(lambda s: _try(fetch_one, s), stocks))
     items, errors = [], []
-    for stock in cfg["stocks"]:
-        try:
-            items.append(fetch_one(stock))
-        except Exception as exc:  # noqa: BLE001
-            errors.append(str(exc))
+    for stock, (item, err) in zip(stocks, results):
+        if err is None:
+            items.append(item)
+        else:
+            errors.append(str(err))
             items.append({"name": stock["name"], "code": stock["code"], "error": True})
-    if errors and len(errors) == len(cfg["stocks"]):
+    if errors and len(errors) == len(stocks):
         raise RuntimeError("; ".join(errors))
     return {"items": items}
