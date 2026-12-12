@@ -18,7 +18,42 @@
 
 주식 시세는 공식 공개 API가 아니어서 서비스 쪽이 바뀌면 막힐 수 있어요. 한쪽이 실패하면 다른 쪽으로 넘어가고, 둘 다 실패하면 마지막으로 받은 값을 계속 보여주면서 그 칸 구석에 `n분 전 데이터`라고 표시해요.
 
-## 설치 (Windows)
+## 웹으로 열기 (설치 없음)
+
+**주소: https://desktop-dash.vercel.app**
+
+서브 모니터에서 이 주소를 열고 `F11`을 누르거나 화면을 더블클릭하면 전체 화면이 돼요. 다시 누르면 돌아와요.
+
+데이터는 Vercel 서울 리전(icn1)의 함수가 가져오고, Vercel CDN이 갱신 주기만큼 답을 캐시해요. 그래서 화면을 여러 개 띄워도 데이터 출처에는 주기마다 한 번씩만 요청이 가요. 개인 정보나 API 키는 쓰지 않아요.
+
+### 로그인할 때 자동으로 띄우기 (Windows, Edge)
+
+방법 1, 앱으로 설치:
+
+1. Edge에서 주소를 열고 `…` 메뉴 > **앱** > **이 사이트를 앱으로 설치**를 눌러요.
+2. `edge://apps`에서 Desktop Dash의 `…` > **장치 로그인 시 자동 시작**을 켜요.
+3. 창을 서브 모니터로 옮기고 더블클릭해서 전체 화면으로 써요. 창 위치는 다음에도 기억해요.
+
+방법 2, 처음부터 전체 화면으로 여는 바로가기 (PowerShell에서 한 번 실행):
+
+```powershell
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+$lnk  = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Desktop Dash.lnk"
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = $edge
+$s.Arguments  = "--app=https://desktop-dash.vercel.app --start-fullscreen --window-position=1920,0 --user-data-dir=`"$env:LOCALAPPDATA\desktop-dash\edge`""
+$s.Save()
+```
+
+`--window-position`의 `1920,0`은 주 모니터 오른쪽에 서브 모니터가 있을 때 값이에요. 서브 모니터가 왼쪽에 있으면 `-1920,0`처럼 바꿔요. 지우려면 `shell:startup` 폴더에서 `Desktop Dash` 바로가기를 지우면 돼요.
+
+### 직접 배포하기
+
+이 레포를 Vercel 프로젝트에 연결하면 `main`에 푸시할 때마다 배포돼요. 설정은 `vercel.json`에 있어요(정적 파일은 `desktop_dash/web`, 함수는 `api/*.py`, 리전 `icn1`). Hobby(무료) 플랜으로 충분해요.
+
+## 로컬 앱으로 설치 (선택, Windows)
+
+인터넷 대신 PC 안에서 서버를 돌리고 싶을 때만 쓰면 돼요.
 
 Python 3.10 이상이 필요해요. 없다면 PowerShell에서 `winget install Python.Python.3.12`로 설치할 수 있어요.
 
