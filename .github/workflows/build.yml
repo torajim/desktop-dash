@@ -1,0 +1,58 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Live data sources (informational)
+        continue-on-error: true
+        run: python run_dash.py --check
+
+      - name: Build exe
+        run: |
+          python -m pip install --disable-pip-version-check "pyinstaller>=6.10,<7"
+          python -m PyInstaller --noconfirm --clean --windowed --name DesktopDash `
+            --icon assets\desktop-dash.ico `
+            --add-data "desktop_dash\web;desktop_dash\web" run_dash.py
+
+      - name: Smoke test the exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\DesktopDash\DesktopDash.exe -ArgumentList "--server-only","--demo","--port","8899" -PassThru
+          $ok = $false
+          foreach ($i in 1..20) {
+            Start-Sleep -Seconds 1
+            try {
+              $health = Invoke-RestMethod http://127.0.0.1:8899/api/health
+              $page = Invoke-WebRequest http://127.0.0.1:8899/ -UseBasicParsing
+              $stocks = Invoke-RestMethod http://127.0.0.1:8899/api/stocks
+              if ($health.app -eq "desktop-dash" -and $page.Content -match "Desktop Dash" -and $stocks.ok) { $ok = $true; break }
+            } catch { }
+          }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { throw "exe did not serve the dashboard" }
+          Write-Host "exe serves the page and the API"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopDash-windows
+          path: dist/DesktopDash
+          retention-days: 30

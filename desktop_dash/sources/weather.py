@@ -1,0 +1,95 @@
+"""Current weather and today's range from Open-Meteo (free, no API key)."""
+
+from __future__ import annotations
+
+import urllib.parse
+from typing import Any
+
+from .http import fetch_json
+
+API = "https://api.open-meteo.com/v1/forecast"
+
+# WMO weather codes -> (Korean label, icon key used by the page)
+WMO: dict[int, tuple[str, str]] = {
+    0: ("맑음", "clear"),
+    1: ("대체로 맑음", "clear"),
+    2: ("구름 조금", "partly"),
+    3: ("흐림", "cloudy"),
+    45: ("안개", "fog"),
+    48: ("짙은 안개", "fog"),
+    51: ("약한 이슬비", "drizzle"),
+    53: ("이슬비", "drizzle"),
+    55: ("강한 이슬비", "drizzle"),
+    56: ("어는 이슬비", "sleet"),
+    57: ("어는 이슬비", "sleet"),
+    61: ("약한 비", "rain"),
+    63: ("비", "rain"),
+    65: ("강한 비", "rain"),
+    66: ("어는 비", "sleet"),
+    67: ("강한 어는 비", "sleet"),
+    71: ("약한 눈", "snow"),
+    73: ("눈", "snow"),
+    75: ("많은 눈", "snow"),
+    77: ("싸락눈", "snow"),
+    80: ("소나기", "rain"),
+    81: ("소나기", "rain"),
+    82: ("강한 소나기", "rain"),
+    85: ("눈 소나기", "snow"),
+    86: ("강한 눈 소나기", "snow"),
+    95: ("뇌우", "thunder"),
+    96: ("우박 동반 뇌우", "thunder"),
+    99: ("강한 우박 뇌우", "thunder"),
+}
+
+
+def build_url(cities: list[dict[str, Any]]) -> str:
+    params = {
+        "latitude": ",".join(str(c["lat"]) for c in cities),
+        "longitude": ",".join(str(c["lon"]) for c in cities),
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "timezone": "Asia/Seoul",
+        "forecast_days": "1",
+        "wind_speed_unit": "ms",
+    }
+    return f"{API}?{urllib.parse.urlencode(params)}"
+
+
+def _first(values: Any) -> Any:
+    if isinstance(values, list) and values:
+        return values[0]
+    return None
+
+
+def parse(payload: Any, cities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # One location returns an object, several return a list in request order.
+    items = payload if isinstance(payload, list) else [payload]
+    out = []
+    for city, item in zip(cities, items):
+        cur = item.get("current", {})
+        daily = item.get("daily", {})
+        code = cur.get("weather_code")
+        label, icon = WMO.get(int(code), ("알 수 없음", "cloudy")) if code is not None else ("알 수 없음", "cloudy")
+        out.append(
+            {
+                "name": city["name"],
+                "temp": cur.get("temperature_2m"),
+                "feels": cur.get("apparent_temperature"),
+                "humidity": cur.get("relative_humidity_2m"),
+                "wind": cur.get("wind_speed_10m"),
+                "code": code,
+                "label": label,
+                "icon": icon,
+                "is_day": bool(cur.get("is_day", 1)),
+                "high": _first(daily.get("temperature_2m_max")),
+                "low": _first(daily.get("temperature_2m_min")),
+                "rain_chance": _first(daily.get("precipitation_probability_max")),
+                "observed_at": cur.get("time"),
+            }
+        )
+    return out
+
+
+def fetch(cfg: dict[str, Any]) -> dict[str, Any]:
+    cities = cfg["cities"]
+    return {"cities": parse(fetch_json(build_url(cities)), cities)}
