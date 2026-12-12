@@ -54,5 +54,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: DesktopDash-windows
-          path: dist/DesktopDash
+          # Keeps the repo layout (dist\DesktopDash, scripts\) so the install
+          # script works from the unzipped artifact without -Source.
+          path: |
+            dist/DesktopDash
+            scripts/*.ps1
           retention-days: 30

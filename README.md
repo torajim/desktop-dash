@@ -35,10 +35,10 @@ Python 3.10 이상이 필요해요. 없다면 PowerShell에서 `winget install P
 
 관리자 권한은 필요 없고, 사용자 프로필 밖은 건드리지 않아요.
 
-Python 없이 설치하려면 GitHub Actions의 `build` 실행 결과에서 `DesktopDash-windows` 아티팩트를 받아 압축을 풀고 다음을 실행해요.
+Python 없이 설치하려면 GitHub Actions의 `build` 실행 결과에서 `DesktopDash-windows` 아티팩트를 받아요. 압축을 푼 폴더에 빌드된 앱(`dist\DesktopDash`)과 설치 스크립트(`scripts\`)가 같이 들어 있으니, 그 폴더에서 다음을 실행하면 돼요.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -Source C:\경로\DesktopDash-windows
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
 ```
 
 ### 설치 옵션
