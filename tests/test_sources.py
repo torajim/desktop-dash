@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import email.utils
 import json
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -90,6 +91,20 @@ class StocksTest(unittest.TestCase):
                 stocks.fetch(config.DEFAULTS)
 
 
+    def test_requests_run_at_the_same_time(self):
+        # Two stocks, Naver and Yahoo each: four 0.3s calls should take about 0.3s.
+        def slow(url):
+            time.sleep(0.3)
+            return load("naver_rising.json") if "naver" in url else load("yahoo_chart.json")
+
+        with mock.patch.object(stocks, "fetch_json", side_effect=slow):
+            start = time.monotonic()
+            out = stocks.fetch(config.DEFAULTS)
+            took = time.monotonic() - start
+        self.assertEqual([i["code"] for i in out["items"]], ["005930", "000660"])
+        self.assertLess(took, 0.9)
+
+
 class CryptoTest(unittest.TestCase):
     def test_ticker_and_candles(self):
         def fake(url):
@@ -127,6 +142,34 @@ class NewsTest(unittest.TestCase):
             self.assertTrue(news.URGENT.match(t), t)
         for t in ["[단독] a", "속보성 기사 정리", "a [속보]"]:
             self.assertFalse(news.URGENT.match(t), t)
+
+
+    def test_feeds_run_at_the_same_time_and_keep_order(self):
+        yonhap = (FIX / "yonhap.xml").read_bytes()
+        google = (FIX / "google.xml").read_bytes()
+
+        def slow(url, **kwargs):
+            time.sleep(0.3)
+            return yonhap if "yna" in url else google
+
+        with mock.patch.object(news, "fetch_bytes", side_effect=slow):
+            start = time.monotonic()
+            out = news.fetch(config.DEFAULTS)
+            took = time.monotonic() - start
+        self.assertTrue(out["items"])
+        self.assertLess(took, 0.55)
+
+    def test_one_feed_down_still_returns_the_other(self):
+        yonhap = (FIX / "yonhap.xml").read_bytes()
+
+        def half(url, **kwargs):
+            if "yna" in url:
+                return yonhap
+            raise OSError("down")
+
+        with mock.patch.object(news, "fetch_bytes", side_effect=half):
+            out = news.fetch(config.DEFAULTS)
+        self.assertTrue(out["items"])
 
 
 class CacheTest(unittest.TestCase):

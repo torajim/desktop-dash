@@ -279,7 +279,17 @@ function cycleStill() {
   }, 600);
 }
 
+// The ticker scrolls, so its "old data" note sits in a fixed badge.
+function renderNewsNote() {
+  const body = state.bodies.news;
+  const note = $("#ticker-stale");
+  if (!note) return;
+  note.hidden = !body?.stale;
+  note.textContent = body?.stale ? (body.updated_at ? `${ago(body.updated_at)} 뉴스` : "연결 대기 중") : "";
+}
+
 function renderNews() {
+  renderNewsNote();
   const items = state.bodies.news?.data?.items || [];
   if (reduceMotion) {
     buildTicker(items);
@@ -294,6 +304,15 @@ function renderNews() {
 
 const RENDER = { weather: renderWeather, stocks: renderMarkets, crypto: renderMarkets, news: renderNews };
 
+// A cache may hand back an answer that was fresh when it was made. Judge age
+// from updated_at so old numbers never look current.
+function markOld(name, body) {
+  if (!body || body.stale || !body.updated_at) return body;
+  const refresh = state.cfg.refresh[name] || 60;
+  const age = Date.now() / 1000 - body.updated_at;
+  return age > Math.max(refresh * 2, refresh + 60) ? { ...body, stale: true } : body;
+}
+
 async function poll(name) {
   try {
     const res = await fetch(`/api/${name}`, { cache: "no-store" });
@@ -301,7 +320,7 @@ async function poll(name) {
     const prev = state.bodies[name];
     // A failed fetch has no data: keep the last good numbers, marked as old.
     state.bodies[name] = body && body.data == null && prev && prev.data != null
-      ? { ...prev, stale: true } : body;
+      ? { ...prev, stale: true } : markOld(name, body);
   } catch (err) {
     // Server unreachable: keep what is on screen and mark it as old.
     const prev = state.bodies[name];
@@ -335,7 +354,7 @@ async function start() {
     else document.documentElement.requestFullscreen?.().catch(() => {});
   });
   // Redraw relative times ("3분 전") and stale notes once a minute.
-  setInterval(() => { renderWeather(); }, 60 * 1000);
+  setInterval(() => { renderWeather(); renderNewsNote(); }, 60 * 1000);
 }
 
 start();

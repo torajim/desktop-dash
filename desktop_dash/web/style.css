@@ -304,6 +304,17 @@ html, body {
 }
 .city .stale-note { right: var(--pad); top: calc(var(--pad) * 1.15); }
 .asset .stale-note { right: calc(var(--pad) * 1.2); bottom: calc(var(--pad) * 0.6); }
+.ticker-stale {
+  right: 4vw;                 /* clear of the ticker's fade-out edge */
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.6vh 1.2vh;
+  border-radius: 0.6vh;
+  background: var(--ink-2);   /* headlines scroll underneath */
+  box-shadow: 0 0 2vh 1.5vh var(--ink-2);
+  z-index: 1;
+}
+.ticker-stale[hidden] { display: none; }
 
 .placeholder { color: var(--faint); font-size: var(--t-m); }
 

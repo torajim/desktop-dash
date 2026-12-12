@@ -12,6 +12,7 @@ import logging
 import re
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .http import fetch_bytes
@@ -91,14 +92,23 @@ def merge(groups: list[list[dict[str, Any]]], now: float | None = None) -> list[
     return items[:LIMIT]
 
 
+def _fetch_feed(feed: dict[str, Any]) -> list[dict[str, Any]]:
+    return parse_feed(fetch_bytes(feed["url"]), feed["name"])
+
+
 def fetch(cfg: dict[str, Any]) -> dict[str, Any]:
+    feeds = cfg["news_feeds"]
     groups, errors = [], []
-    for feed in cfg["news_feeds"]:
-        try:
-            groups.append(parse_feed(fetch_bytes(feed["url"]), feed["name"]))
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Feed %s failed: %s", feed["name"], exc)
-            errors.append(f"{feed['name']}: {exc}")
+    if feeds:
+        # Fetch the feeds at the same time; keep their configured order.
+        with ThreadPoolExecutor(max_workers=len(feeds)) as pool:
+            futures = [pool.submit(_fetch_feed, feed) for feed in feeds]
+            for feed, fut in zip(feeds, futures):
+                try:
+                    groups.append(fut.result())
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Feed %s failed: %s", feed["name"], exc)
+                    errors.append(f"{feed['name']}: {exc}")
     if not groups:
         raise RuntimeError("; ".join(errors) or "no feeds configured")
     return {"items": merge(groups)}

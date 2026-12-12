@@ -7,7 +7,7 @@
   "regions": ["icn1"],
   "functions": {
     "api/*.py": {
-      "maxDuration": 15,
+      "maxDuration": 25,
       "includeFiles": "desktop_dash/**"
     }
   },
