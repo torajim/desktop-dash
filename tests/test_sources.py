@@ -16,6 +16,12 @@ from desktop_dash.sources import crypto, news, stocks, weather
 FIX = Path(__file__).parent / "fixtures"
 
 
+# The saved feeds are from 12 Dec 2026; pin the clock there so the one-day
+# cut-off in news.merge doesn't drop them as the real date moves on.
+FIXTURE_NOW = email.utils.parsedate_to_datetime("Sat, 12 Dec 2026 12:40:00 +0900").timestamp()
+FIXTURE_CLOCK = mock.patch.object(news.time, "time", return_value=FIXTURE_NOW)
+
+
 def load(name: str):
     return json.loads((FIX / name).read_text(encoding="utf-8"))
 
@@ -44,6 +50,18 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(rain[1]["icon"], "rain")
         self.assertEqual(out[1]["hourly"], [])  # no hourly block -> empty list
 
+    def test_daily_week(self):
+        out = weather.parse(load("openmeteo_multi.json"), config.DEFAULTS["cities"])
+        week = out[0]["daily"]
+        self.assertEqual(len(week), 7)
+        self.assertEqual(week[0]["date"], "2026-12-12")
+        self.assertEqual(out[0]["high"], week[0]["high"])  # today's range stays the first day
+        self.assertEqual(week[2]["icon"], "rain")
+        self.assertEqual(week[3]["label"], "약한 눈")
+        self.assertEqual(week[4]["low"], -9.0)
+        self.assertEqual(week[2]["precip"], 6.4)
+        self.assertEqual(out[1]["daily"][0]["icon"], "cloudy")  # no code in that day -> fallback
+
     def test_hourly_late_night_runs_into_tomorrow(self):
         hourly = load("openmeteo_multi.json")[0]["hourly"]
         hours = weather.parse_hourly(hourly, "2026-12-12T23:10", hours=5)
@@ -59,7 +77,8 @@ class WeatherTest(unittest.TestCase):
         self.assertIn("latitude=37.2636%2C37.3827%2C37.5665", url)
         self.assertIn("timezone=Asia%2FSeoul", url)
         self.assertIn("precipitation_probability", url)
-        self.assertIn("forecast_days=2", url)
+        self.assertIn("forecast_days=7", url)
+        self.assertIn("weather_code", url.split("daily=")[1].split("&")[0])
 
 
 class StocksTest(unittest.TestCase):
@@ -171,7 +190,7 @@ class NewsTest(unittest.TestCase):
             time.sleep(0.3)
             return yonhap if "yna" in url else google
 
-        with mock.patch.object(news, "fetch_bytes", side_effect=slow):
+        with mock.patch.object(news, "fetch_bytes", side_effect=slow), FIXTURE_CLOCK:
             start = time.monotonic()
             out = news.fetch(config.DEFAULTS)
             took = time.monotonic() - start
@@ -186,7 +205,7 @@ class NewsTest(unittest.TestCase):
                 return yonhap
             raise OSError("down")
 
-        with mock.patch.object(news, "fetch_bytes", side_effect=half):
+        with mock.patch.object(news, "fetch_bytes", side_effect=half), FIXTURE_CLOCK:
             out = news.fetch(config.DEFAULTS)
         self.assertTrue(out["items"])
 

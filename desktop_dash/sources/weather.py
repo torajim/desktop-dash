@@ -47,17 +47,18 @@ def build_url(cities: list[dict[str, Any]]) -> str:
         "latitude": ",".join(str(c["lat"]) for c in cities),
         "longitude": ",".join(str(c["lon"]) for c in cities),
         "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
-        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code",
         "hourly": "temperature_2m,precipitation,precipitation_probability,weather_code,is_day",
         "timezone": "Asia/Seoul",
-        # Two days so the next HOURS hours are always there, even late at night.
-        "forecast_days": "2",
+        # A week for the daily list; the hourly view takes the next HOURS hours from it.
+        "forecast_days": str(DAYS),
         "wind_speed_unit": "ms",
     }
     return f"{API}?{urllib.parse.urlencode(params)}"
 
 
 HOURS = 24
+DAYS = 7
 
 
 def _label(code: Any) -> tuple[str, str]:
@@ -99,6 +100,33 @@ def parse_hourly(hourly: Any, now: str | None, hours: int = HOURS) -> list[dict[
     return out
 
 
+def parse_daily(daily: Any, days: int = DAYS) -> list[dict[str, Any]]:
+    """One entry per day, today first."""
+    if not isinstance(daily, dict):
+        return []
+    times = daily.get("time") or []
+
+    def col(name: str, i: int) -> Any:
+        values = daily.get(name) or []
+        return values[i] if i < len(values) else None
+
+    out = []
+    for i, day in enumerate(times[:days]):
+        label, icon = _label(col("weather_code", i))
+        out.append(
+            {
+                "date": day,
+                "high": col("temperature_2m_max", i),
+                "low": col("temperature_2m_min", i),
+                "chance": col("precipitation_probability_max", i),
+                "precip": col("precipitation_sum", i),
+                "label": label,
+                "icon": icon,
+            }
+        )
+    return out
+
+
 def _first(values: Any) -> Any:
     if isinstance(values, list) and values:
         return values[0]
@@ -130,6 +158,7 @@ def parse(payload: Any, cities: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "rain_chance": _first(daily.get("precipitation_probability_max")),
                 "observed_at": cur.get("time"),
                 "hourly": parse_hourly(item.get("hourly"), cur.get("time")),
+                "daily": parse_daily(daily),
             }
         )
     return out
