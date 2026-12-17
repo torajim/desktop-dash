@@ -186,6 +186,44 @@ function hourlyHTML(hours) {
     </div>`;
 }
 
+function dayName(date, i) {
+  if (i === 0) return "오늘";
+  if (i === 1) return "내일";
+  const [y, m, d] = String(date || "").split("-").map(Number);
+  return y ? DAYS[new Date(y, m - 1, d).getDay()] : "";
+}
+
+// Next 7 days as rows: day, sky, rain chance, then low and high around a bar
+// placed on one scale for the whole week.
+function weeklyHTML(days) {
+  if (!days || !days.length) return `<div class="wx-week"></div>`;
+  const lows = days.map((d) => d.low).filter((v) => v != null);
+  const highs = days.map((d) => d.high).filter((v) => v != null);
+  let lo = Math.min(...lows, ...highs), hi = Math.max(...lows, ...highs);
+  if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+  if (hi - lo < 1) hi = lo + 1;
+  const pos = (v) => ((v - lo) / (hi - lo)) * 100;
+  const rows = days
+    .map((d, i) => {
+      const bar = d.low != null && d.high != null
+        ? `<span class="wk-bar"><i style="left:${pos(d.low).toFixed(1)}%;right:${(100 - pos(d.high)).toFixed(1)}%"></i></span>`
+        : `<span class="wk-bar"></span>`;
+      const chance = d.chance != null && d.chance >= 20 ? `${Math.round(d.chance)}%` : "";
+      const weekend = (() => { const [y, m, dd] = String(d.date || "").split("-").map(Number); const w = y ? new Date(y, m - 1, dd).getDay() : -1; return w === 0 ? " sun" : w === 6 ? " sat" : ""; })();
+      return `
+        <div class="wk-row${i === 0 ? " today" : ""}" title="${esc(d.label || "")}">
+          <span class="wk-day${weekend}">${dayName(d.date, i)}</span>
+          <span class="wk-icon">${icon(d.icon, true)}</span>
+          <span class="wk-chance">${chance}</span>
+          <span class="wk-lo">${tempText(d.low)}°</span>
+          ${bar}
+          <span class="wk-hi">${tempText(d.high)}°</span>
+        </div>`;
+    })
+    .join("");
+  return `<div class="wx-week" aria-label="주간 예보">${rows}</div>`;
+}
+
 function cityHTML(c, body) {
   const facts = [
     c.feels != null ? `<span><b>체감</b>${tempText(c.feels)}°</span>` : "",
@@ -204,6 +242,7 @@ function cityHTML(c, body) {
         <div class="city-facts">${facts}</div>
       </div>
       ${hourlyHTML(c.hourly)}
+      ${weeklyHTML(c.daily)}
     </div>`;
 }
 

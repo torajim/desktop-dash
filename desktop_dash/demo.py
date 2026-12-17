@@ -34,6 +34,20 @@ def _hours(base: float, wet: bool, seed: int) -> list[dict[str, Any]]:
     return out
 
 
+def _week(hi: float, lo: float, seed: int) -> list[dict[str, Any]]:
+    rnd = random.Random(100 + seed)
+    kinds = [("맑음", "clear"), ("구름 조금", "partly"), ("흐림", "cloudy"), ("비", "rain"), ("약한 눈", "snow")]
+    out = []
+    for i in range(7):
+        t = time.localtime(time.time() + i * 86400)
+        label, icon = kinds[rnd.randrange(len(kinds))] if i else kinds[seed % len(kinds)]
+        wet = icon in ("rain", "snow")
+        out.append({"date": time.strftime("%Y-%m-%d", t), "high": round(hi + rnd.uniform(-3, 3), 1),
+                    "low": round(lo + rnd.uniform(-3, 3), 1), "chance": rnd.randint(50, 90) if wet else rnd.randint(0, 20),
+                    "precip": round(rnd.uniform(0.5, 8), 1) if wet else 0.0, "label": label, "icon": icon})
+    return out
+
+
 def weather(cfg: dict[str, Any]) -> dict[str, Any]:
     samples = [
         (2.4, -1.8, 4, -5, 10, 0, "맑음", "clear"),
@@ -46,7 +60,7 @@ def weather(cfg: dict[str, Any]) -> dict[str, Any]:
         out.append(
             {"name": city["name"], "temp": t, "feels": f, "humidity": 48, "wind": 2.1, "code": code,
              "label": label, "icon": icon, "is_day": 7 <= hour < 18, "high": hi, "low": lo, "rain_chance": rain,
-             "hourly": _hours(t, n == 2, n)}
+             "hourly": _hours(t, n == 2, n), "daily": _week(hi, lo, n)}
         )
     return {"cities": out}
 
